@@ -11,7 +11,7 @@ VitaminD Explorer answers that for any city.
 
 **Live:** https://getvitamind.app
 
-[![VitaminD Explorer: Sydney at midday, optimal synthesis, UV index 10.9, window 08:40–16:50, about 5 minutes for 1000 IU](docs/images/readme-dashboard.png)](https://getvitamind.app)
+[![VitaminD Explorer: pick Sydney, see an open window with UV index 10.9 and about 5 minutes for 1000 IU, switch to swimsuit and the estimate drops to 3 minutes, then the daily curve and the latitude × year chart](docs/images/readme-demo.gif)](https://getvitamind.app)
 
 - **Today's window.** The hours when UV is high enough, the current UV index
   and when the window closes, for any city or your location.
