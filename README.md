@@ -2,11 +2,28 @@
 
 [![mcptry](https://mcptry.com/badge/io.github.JaviMaligno/vitamind)](https://mcptry.com/servers/io.github.JaviMaligno/vitamind)
 
-Solar vitamin D calculator PWA — know when and where you can synthesize
-vitamin D from sunlight, based on solar elevation, real-time UV index, skin
-type, body exposure and age.
+**Find out if the sun can make vitamin D in your skin today, at what time, and for how many minutes.**
+
+For much of the year, at many latitudes, the sun never gets strong enough
+(UV index below 3) to make vitamin D, even on a clear day. "Get some sun"
+is not useful advice unless you know whether today counts.
+VitaminD Explorer answers that for any city.
 
 **Live:** https://getvitamind.app
+
+[![VitaminD Explorer: Sydney at midday, optimal synthesis, UV index 10.9, window 08:40–16:50, about 5 minutes for 1000 IU](docs/images/readme-dashboard.png)](https://getvitamind.app)
+
+- **Today's window.** The hours when UV is high enough, the current UV index
+  and when the window closes, for any city or your location.
+- **Minutes you need.** An estimate for your skin type, age and how much skin
+  you expose, toward a daily target (1000 IU by default).
+- **Plan ahead.** A forecast of the coming days, a world map, and a
+  latitude × year chart showing which months have a window where you live.
+- **Reminders.** Push notifications on mornings when there is a window.
+  Installable as a PWA that works offline.
+- **Ask your AI.** An MCP server with 15 tools, so Claude, ChatGPT and other
+  assistants can answer the same questions ([setup](https://getvitamind.app/en/connect)).
+- **Six languages:** Spanish, English, French, German, Russian and Lithuanian.
 
 ## Stack
 
