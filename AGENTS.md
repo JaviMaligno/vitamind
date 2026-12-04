@@ -156,6 +156,35 @@ the error rather than catching it.
 against the module that computes the figure* — naming the files. That instruction found a
 blocker in every one of the three AI-Overview phases. A general "review this" did not.
 
+## A figure that depends on the day cannot live in cached HTML or structured data
+
+ISR gives no upper bound on staleness: after `revalidate` expires, the next request is served the
+old copy while it regenerates, so a low-traffic hub can be days or weeks old. Over weeks the drift
+is the full seasonal swing (Oslo has a 12:00–16:00 window on 16 Aug and none on 16 Sep), i.e. a
+false health claim. So no served string and no JSON-LD (`FAQPage`, `Event` descriptions) may name
+today's date **or today's window**: state the criterion, or compute it client-side after mount
+(`components/TodayProvider.tsx`, `lib/sun-today.ts`). When a rule like this exists, apply it to
+every field that changes for the same reason, not just the one that triggered it. Origin:
+2026-08-17, the hub shipped claiming a stale page was "at most an hour off".
+
+## Verifying behaviour that depends on a real user's data
+
+Behaviour that depends on a real user's data (history, calendar, favourites) is verified on that
+profile outside the browser, not in a browser profile used for testing:
+`PROFILE_JSON=<dump> npx vitest run scripts/diag-real-history.test.ts`. The app merges local and
+remote history (`mergeHistory`, remote wins), so test-session `localStorage` silently changes what
+the page shows (2026-08-02: a "missing Valencia stretch" in July was Madrid left in localStorage
+three changes earlier).
+
+## Measuring SERPs and AI Overviews
+
+Google blocks every automated client: `curl` gets an anti-scraping shell, and headless Chromium
+and Chrome with `channel:"chrome"` hit `/sorry/index` on the first query. The only transport that
+works is the owner's own Chrome profile through the extension, at ≤10 queries/week, ≥15 s apart,
+stopping at the first block (it risks his Google account). "Cited in the AIO" is decided
+geometrically (link top vs. overview block bottom), not by DOM containment, which gave a false
+positive at 2,088 px (2026-08-10).
+
 ## The UV numbers come from two models, and they disagree
 
 `lib/uv-model.ts` (Madronich 2007 on van Heuklon 1979 ozone) answers wherever a
@@ -433,6 +462,10 @@ disallowed those on 2026-09-07. **Re-read ISR Reads and Fast Origin Transfer aft
 that is the open question now, and it is the one that matters, because reads are the meter this
 project is actually over.
 
+Before changing anything for "crawl budget", open Search Console → Settings → Crawl stats and read
+the split by file type. The indexing report does not say where crawl is spent: on 2026-09-05 the
+2,765 "Page with redirect" URLs were 1% of crawl and `?_rsc=` was 89%.
+
 ### Facts about the plan itself
 
 - **Hobby has no billing cycle.** The docs are explicit — limits reset by *"waiting until 30 days
@@ -476,6 +509,12 @@ Deploys are automated in `.github/workflows/ci.yml` and **gated on green CI** (l
 build, and a `dev` preview prerenders the identical set, so it costs the same as a production one.
 Whether a deploy *also* costs ISR write units is the open question recorded under "Vercel plan and
 usage limits" above; either way, batching changes beats pushing every one-line fix.
+
+`NODE_ENV=test` in `vercel.json`'s `buildCommand` is load-bearing. Vercel sets
+`NODE_ENV=production` for the build, React then resolves its production bundle where `act` does
+not exist, and every component test dies with `React.act is not a function`. It does not
+reproduce locally because vitest sets `NODE_ENV=test` when nothing else has (found 2026-07-31
+during the account migration).
 
 Both jobs use the `VERCEL_TOKEN` repo secret (GitHub → repo Settings → Secrets → Actions); the org/project IDs are inline in the workflow (not secrets). If a deploy job fails with an auth error, the token expired — create a new one at vercel.com/account/settings/tokens and update the secret.
 
@@ -576,6 +615,9 @@ Two things worth knowing before touching it:
   work and a post-deploy read can be stale.
 - Only new URLs are submitted. Re-submitting the whole sitemap on every deploy is
   what IndexNow treats as abuse. `--all` exists for the one-time bootstrap.
+- The sitemap is deliberately a single file (decided 2026-07-26): an index declares the same
+  URLs and the limit is 50,000; its only gain is per-family coverage in GSC. Revisit only if
+  per-family measurement is needed or the count nears 50,000.
 
 ### Cron jobs
 
