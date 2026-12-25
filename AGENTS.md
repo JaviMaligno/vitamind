@@ -211,6 +211,13 @@ Two things follow, and both are already done:
   against ground stations in Germany and the US, where `best_match` was the
   worst of the lot; numbers in `docs/cloud-forecast.md`. A failed second
   request falls back to Open-Meteo's own UV, silently and by design.
+- **Where the two disagree about today, neither gets a flat verdict.** When the
+  forecast gives a window and our model does not, `NowStatus.marginalWindow` makes
+  the hero say the UV is borderline. City pages say "not usually possible" only
+  where the whole winter is near the threshold (`NEAR_THRESHOLD_UVI` in
+  `lib/city-content.ts`, with the measurements); Madrid, Rome and London keep "not
+  possible". Origin: 2026-12-25, a window "until 13:40" near Seville, whose page
+  said December was impossible.
 - **The climatology has a seam.** `ozoneColumn` in `lib/uv-model.ts` reads
   `OZONE_TABLE` (`lib/ozone-table.ts`) and falls back to `ozoneDU`. The table
   ships EMPTY, so today it is van Heuklon exactly — proven cell by cell in

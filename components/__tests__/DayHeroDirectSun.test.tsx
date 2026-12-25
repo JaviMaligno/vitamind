@@ -18,10 +18,11 @@ const cloudy: NowStatus = {
   minutesUntilWindow: null, windowClosesIn: null, cloudCover: 60,
   clearSkyWindow: { start: 11.5, end: 13.2 }, clearSkySource: "forecast", cloudDegraded: true,
   clearSkyNowUVI: 3.4, clearSkyMinutesNow: 38,
+  marginalWindow: false, windowPeakUVI: null,
 };
 
 const hero = (ns: NowStatus) =>
-  render(<DayHeroBold nowStatus={ns} cityName="Orvieto" cityFlag="it" targetIU={1000} loading={false} lat={42.7} lon={12.1} />);
+  render(<DayHeroBold nowStatus={ns} cityName="Orvieto" cityFlag="it" targetIU={1000} loading={false} lat={42.7} lon={12.1} tomorrowHasWindow={false} />);
 
 describe("DayHeroBold — direct sun under broken cloud", () => {
   it("swaps the verdict itself once the reader says the sun is on them", () => {

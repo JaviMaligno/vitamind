@@ -6,7 +6,7 @@ import { forecastHours, radiationUrl } from "./cloud-transmission";
 import { reportOpsEvent, upstreamFailure } from "./ops-events";
 import { solarPhase, type SolarPhase } from "./solar-phase";
 import {
-  computeExposureFromCurve, getCurrentStatus, maxSessionIU, MIN_UVI,
+  computeExposureFromCurve, forecastWindow, getCurrentStatus, maxSessionIU, MIN_UVI,
   iuForMinutes, erythemaMinutes, minutesForVitD, estimateUVFromElevation, type SkinType,
 } from "./vitd";
 import { ozoneColumn } from "./uv-model";
@@ -550,30 +550,21 @@ export async function sunForecastFull(
     // curve. Open-Meteo's UV already has the cloud cover in it, which is the
     // only reason this tool beats the geometry: a day under 74% cloud must not
     // report the same window and the same minutes as a clear one.
-    let peak = 0;
-    let start = -1;
-    let end = -1;
-    for (const h of dayHours) {
-      const uvi = h.uvIndex ?? 0;
-      const hour = Number(h.time.slice(11, 13));
-      if (uvi > peak) peak = uvi;
-      if (uvi >= MIN_UVI) {
-        if (start < 0) start = hour;
-        end = hour + 1;
-      }
-    }
+    const readings = dayHours.map((h) => ({ hour: Number(h.time.slice(11, 13)), uvi: h.uvIndex ?? 0 }));
+    const peak = Math.max(0, ...readings.map((r) => r.uvi));
+    const window = forecastWindow(readings);
 
     const avgCloud = dayHours.length
       ? Math.round(dayHours.reduce((sum, h) => sum + (h.cloudCover ?? 0), 0) / dayHours.length)
       : 0;
-    const possible = start >= 0;
+    const possible = window !== null;
     const minutes = possible ? minutesForVitD(peak, skinType, area, targetIU, age) : null;
 
     days.push({
       date,
       peakUVIndex: Math.round(peak * 10) / 10,
       avgCloudPercent: avgCloud,
-      window: possible ? { start: hh(start), end: hh(end) } : null,
+      window: window ? { start: hh(window.start), end: hh(window.end) } : null,
       minutesNeededAtBestHour: minutes === null ? null : Math.round(minutes),
       synthesisPossible: possible,
     });

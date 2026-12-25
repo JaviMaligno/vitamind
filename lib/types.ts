@@ -150,6 +150,15 @@ export interface NowStatus {
   clearSkyNowUVI: number;
   /** Minutes for the target dose at `clearSkyNowUVI`; null when it is below MIN_UVI. */
   clearSkyMinutesNow: number | null;
+  /**
+   * True when the forecast gives a window today but our own clear-sky model,
+   * which the city pages publish, never reaches MIN_UVI. The two models disagree
+   * and neither is known to be right (docs/ozone-rebase.md), so the app must not
+   * turn it into a flat yes while the city page says no.
+   */
+  marginalWindow: boolean;
+  /** Peak UVI inside `window`, on the same scale that decided it; null without one. */
+  windowPeakUVI: number | null;
 }
 
 export interface DayRecord {

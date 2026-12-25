@@ -11,6 +11,7 @@ import { useHistory } from "@/hooks/useHistory";
 import { useForecast } from "@/hooks/useForecast";
 import { useNowStatus } from "@/hooks/useNowStatus";
 import DayHeroBold from "@/components/dashboard/DayHeroBold";
+import { hasWindowTomorrow } from "@/components/dashboard/day-status";
 import SunTimesPanel from "@/components/SunTimesPanel";
 import ForecastRow from "@/components/dashboard/ForecastRow";
 import HistoryCalendar from "@/components/dashboard/HistoryCalendar";
@@ -168,6 +169,7 @@ export default function DashboardPage() {
         loading={loading}
         lat={app.lat}
         lon={app.lon}
+        tomorrowHasWindow={hasWindowTomorrow(forecast, app.timezone, new Date())}
       />
 
       {/* Today's sun times: sunrise/sunset/golden hour/day length at a glance. */}

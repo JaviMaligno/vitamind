@@ -1,6 +1,6 @@
-import { vitDHrs, getCurve, dateFromDoy } from "./solar";
+import { vitDHrs, getCurve, dateFromDoy, declination } from "./solar";
 import { computeExposureFromCurve, type SkinType } from "./vitd";
-import { ozoneColumn, synthesisThresholdElevation } from "./uv-model";
+import { ozoneColumn, synthesisThresholdElevation, uvIndex } from "./uv-model";
 
 // Defaults used for the public page copy (Fitzpatrick III, arms+face, 1000 IU).
 const DEFAULT_SKIN: SkinType = 3;
@@ -9,6 +9,24 @@ const DEFAULT_TARGET_IU = 1000;
 
 /** March equinox, June solstice, September equinox, December solstice. */
 export const REPRESENTATIVE_DOYS = [80, 172, 264, 355];
+
+/**
+ * Clear-sky noon UVI from which a day our model calls impossible can still touch
+ * the threshold of 3 in a real forecast, so the copy says "not usually" instead
+ * of "not possible".
+ *
+ * Open-Meteo's peak against ours, week of 2026-12-25: 3.0 vs 2.2 near Seville,
+ * 2.9 vs 2.0 in Athens, 2.6 vs 1.7 in Madrid, 2.4 vs 1.4 in Rome, at most 1.0 vs
+ * 0.4 in London. Softening all of them would be false for the last three. 1.85
+ * sits in the gap between Denver (1.91) and Valencia (1.80), so no built-in city
+ * is on a rounding edge.
+ */
+export const NEAR_THRESHOLD_UVI = 1.85;
+
+function nearThreshold(lat: number, lon: number, doy: number, elevationM: number): boolean {
+  const noonElevation = 90 - Math.abs(lat - declination(doy));
+  return uvIndex(noonElevation, ozoneColumn(lat, lon, doy), elevationM) >= NEAR_THRESHOLD_UVI;
+}
 
 export interface CityYearProfile {
   /** vitDHrs for doy 1..365 at this latitude. */
@@ -19,6 +37,8 @@ export interface CityYearProfile {
   impossibleMonths: number[];
   allYear: boolean;
   neverPossible: boolean;
+  /** Even the darkest day of the impossible months is near the threshold. */
+  impossibleIsMarginal: boolean;
 }
 
 /**
@@ -52,12 +72,16 @@ export function cityYearProfile(lat: number, lon: number, elevationM = 0): CityY
     else impossibleMonths.push(m + 1);
   }
 
+  const impossibleIsMarginal = impossibleMonths.length > 0 && hoursByDay.every((_, i) =>
+    !impossibleMonths.includes(dateFromDoy(i + 1).getUTCMonth() + 1) || nearThreshold(lat, lon, i + 1, elevationM));
+
   return {
     hoursByDay,
     possibleMonths,
     impossibleMonths,
     allYear: impossibleMonths.length === 0,
     neverPossible: possibleMonths.length === 0,
+    impossibleIsMarginal,
   };
 }
 
@@ -125,6 +149,8 @@ export interface SeasonWindow {
   /** 0-11, for Intl month formatting by the caller. */
   monthIndex: number;
   possible: boolean;
+  /** Not possible in our model, but close enough that a clear day may touch it. */
+  marginal: boolean;
   windowStart: number | null;
   windowEnd: number | null;
   minutesNeeded: number | null;
@@ -163,12 +189,13 @@ export function citySeasonalWindows(
     const monthIndex = dateFromDoy(doy).getUTCMonth();
 
     if (!exposure || exposure.windowStart < 0 || exposure.windowEnd < 0) {
-      return { doy, monthIndex, possible: false, windowStart: null, windowEnd: null, minutesNeeded: null };
+      return { doy, monthIndex, possible: false, marginal: nearThreshold(lat, lon, doy, elevationM), windowStart: null, windowEnd: null, minutesNeeded: null };
     }
     return {
       doy,
       monthIndex,
       possible: true,
+      marginal: false,
       windowStart: exposure.windowStart,
       windowEnd: exposure.windowEnd,
       minutesNeeded: exposure.minutesNeeded,
