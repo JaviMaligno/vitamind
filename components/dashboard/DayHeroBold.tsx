@@ -28,6 +28,7 @@ const DOT: Record<StatusKey, string> = {
   upcoming: "#60a5fa",
   windowClosed: "#cbd5e1",
   insufficient: "#f87171",
+  marginal: "#fbbf24",
 };
 
 interface Props {
@@ -38,9 +39,11 @@ interface Props {
   loading: boolean;
   lat: number;
   lon: number;
+  /** The forecast gives a window tomorrow; without it the hero promises nothing. */
+  tomorrowHasWindow: boolean;
 }
 
-export default function DayHeroBold({ nowStatus, cityName, cityFlag, targetIU, loading, lat, lon }: Props) {
+export default function DayHeroBold({ nowStatus, cityName, cityFlag, targetIU, loading, lat, lon, tomorrowHasWindow }: Props) {
   const t = useTranslations("dashboard");
   const locale = useLocale();
   const phase = useSolarPhase(lat, lon) ?? "day";
@@ -76,7 +79,16 @@ export default function DayHeroBold({ nowStatus, cityName, cityFlag, targetIU, l
   // The giant headline copy, per state.
   let headline = "";
   let hint: string | null = null;
-  if (ns.state === "good_now" && ns.intensity === "optimal") {
+  if (ns.marginalWindow && ns.window) {
+    // The forecast clears the threshold and the model behind the city pages does
+    // not. Say so in every state, instead of a flat yes the city page denies.
+    headline = t("nowMarginalTitle");
+    hint = t("nowMarginalHint", {
+      uvi: (ns.windowPeakUVI ?? 0).toFixed(1),
+      start: fmtTime(ns.window.start),
+      end: fmtTime(ns.window.end),
+    });
+  } else if (ns.state === "good_now" && ns.intensity === "optimal") {
     headline = t("nowOptimalTitle");
     hint = t("nowOptimalHint");
   } else if (ns.state === "good_now" && ns.intensity === "moderate") {
@@ -87,7 +99,7 @@ export default function DayHeroBold({ nowStatus, cityName, cityFlag, targetIU, l
     hint = ns.cloudDegraded ? t("cloudDegraded") : null;
   } else if (ns.state === "window_closed") {
     headline = t("nowClosedTitle", { hour: fmtTime(ns.window?.end ?? 0) });
-    hint = t("nowClosedHint");
+    hint = tomorrowHasWindow ? t("nowClosedHint") : null;
   } else {
     headline = t("noWindowToday");
     // Two different sentences, and a reader can tell them apart by looking out

@@ -37,7 +37,8 @@ describe("agreement with the app", () => {
         .toBe(getStatusKey({ ...c, currentUVI: 0, effectiveUVI: 0, minutesNeeded: null, window: null,
           bestHour: null, bestMinutes: null, minutesUntilWindow: null, windowClosesIn: null,
           cloudCover: null, clearSkyWindow: null, clearSkySource: "model" as const, cloudDegraded: false,
-          clearSkyNowUVI: 0, clearSkyMinutesNow: null }));
+          clearSkyNowUVI: 0, clearSkyMinutesNow: null,
+          marginalWindow: false, windowPeakUVI: null }));
     }
   });
 

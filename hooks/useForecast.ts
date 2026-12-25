@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { hourFromTimeString } from "@/lib/timezone";
+import { forecastWindow } from "@/lib/vitd";
 import type { WeatherHour } from "@/lib/types";
 
 export interface ForecastDay {
@@ -15,7 +16,7 @@ export interface ForecastDay {
 
 const STALE_THRESHOLD = 30 * 60_000; // Re-fetch if data older than 30 minutes
 
-function parseForecast(data: { hours: WeatherHour[] }): ForecastDay[] {
+export function parseForecast(data: { hours: WeatherHour[] }): ForecastDay[] {
   const byDate = new Map<string, WeatherHour[]>();
   for (const h of data.hours) {
     const dateStr = h.time.substring(0, 10);
@@ -26,26 +27,21 @@ function parseForecast(data: { hours: WeatherHour[] }): ForecastDay[] {
   const days: ForecastDay[] = [];
   for (const [dateStr, hours] of byDate) {
     let peakUVI = 0;
-    let windowStart = -1;
-    let windowEnd = -1;
     let cloudSum = 0;
 
     for (const h of hours) {
       if (h.uvIndex > peakUVI) peakUVI = h.uvIndex;
-      if (h.uvIndex >= 3) {
-        const hr = hourFromTimeString(h.time);
-        if (windowStart === -1) windowStart = hr;
-        windowEnd = hr + 1;
-      }
       cloudSum += h.cloudCover;
     }
+
+    const window = forecastWindow(hours.map((h) => ({ hour: hourFromTimeString(h.time), uvi: h.uvIndex })));
 
     days.push({
       date: dateStr,
       peakUVI: Math.round(peakUVI * 10) / 10,
       avgCloud: Math.round(cloudSum / hours.length),
-      windowStart,
-      windowEnd,
+      windowStart: window?.start ?? -1,
+      windowEnd: window?.end ?? -1,
       hours,
     });
   }

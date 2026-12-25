@@ -261,6 +261,11 @@ export interface ContentRevision {
  * `clearSkyMinutesNow`) for the dashboard's "is the sun on you directly?" card.
  * Live path only — call sites are still `hooks/useNowStatus.ts` and
  * `lib/mcp-tools.ts`, neither of which renders a sitemap URL.
+ *
+ * 2026-12-25 — hashes only here and on the sun-time pages. lib/vitd.ts changed in
+ * `computeExposure` / `forecastWindow` (forecast hours end at their stamp) and
+ * `getCurrentStatus` (`marginalWindow`): forecast paths, which neither family
+ * calls. The city pages' date DOES move; see their entry.
  */
 export const SUN_MONTH_REVISION: ContentRevision = {
   date: "2026-09-22",
@@ -272,7 +277,7 @@ export const SUN_MONTH_REVISION: ContentRevision = {
     "copy.ru": "4fd942700575ec5d",
     "copy.lt": "4f1c6f865e78e355",
     cities: "35aebb84c49f350e",
-    figures: "b6cad314753cd217",
+    figures: "9863a4e547c13a7b",
     constants: "a3b447afa17fa07c",
   },
 };
@@ -307,18 +312,22 @@ export const SUN_MONTH_REVISION: ContentRevision = {
  * `copy.*`, whether or not any of the 438 pages renders it. Moving `date` for
  * one of these is the mistake, not skipping it. Move `date` only when the diff
  * touches a key these pages actually render.
+ *
+ * 2026-12-25 — the date moves: cities whose whole winter sits near UVI 3
+ * (`NEAR_THRESHOLD_UVI` in lib/city-content.ts) now print "not usually possible"
+ * instead of "not possible", in the hero and in the seasonal rows.
  */
 export const CITY_PAGE_REVISION: ContentRevision = {
-  date: "2026-09-22",
+  date: "2026-12-25",
   parts: {
-    "copy.es": "34ca0e375247fe2a",
-    "copy.en": "bca2707728053e22",
-    "copy.fr": "8a027f7cb5044894",
-    "copy.de": "b3e19fe375854bb1",
-    "copy.ru": "39c852cd4713ae68",
-    "copy.lt": "ff610006e37f9b63",
+    "copy.es": "08376130eef54a1e",
+    "copy.en": "9114dfb80a092670",
+    "copy.fr": "08fd68e91a386b53",
+    "copy.de": "a46753578009af62",
+    "copy.ru": "497af7b66446eda4",
+    "copy.lt": "d13a384c43de5a55",
     cities: "c66cfdadbf8dabad",
-    figures: "4c521d88d368a9e4",
+    figures: "be9474d5a4d67bd2",
     constants: "09032456232a5db5",
   },
 };
@@ -353,7 +362,7 @@ export const SUNTIME_PAGE_REVISION: ContentRevision = {
     "copy.de": "c72ec8cdf2df2ebb",
     "copy.ru": "e6c6fcebda3a7911",
     "copy.lt": "7f54b7c4c382e0ca",
-    figures: "83dc383de52a6984",
+    figures: "fefbdb7a6f3b8e0a",
     reference: "4303d27a87c4a0dd",
     constants: "c9d5d03dc2b9c7b9",
   },

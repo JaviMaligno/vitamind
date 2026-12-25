@@ -293,7 +293,7 @@ export default async function CityPage({ params }: { params: Promise<Params> }) 
         verdict={verdict}
         impossibleText={
           !profile.allYear && !profile.neverPossible && impossibleBand
-            ? t("impossibleRange", {
+            ? t(profile.impossibleIsMarginal ? "impossibleRangeMarginal" : "impossibleRange", {
                 ...labels,
                 ...verdictMonths(p.locale, impossibleBand.start - 1, impossibleBand.end - 1),
               })
@@ -363,7 +363,7 @@ export default async function CityPage({ params }: { params: Promise<Params> }) 
                       end: fmtTime(w.windowEnd!),
                       minutes: Math.round(w.minutesNeeded!),
                     })
-                  : t("seasonImpossible", { month: capFirst(monthName(p.locale, w.monthIndex)) })}
+                  : t(w.marginal ? "seasonMarginal" : "seasonImpossible", { month: capFirst(monthName(p.locale, w.monthIndex)) })}
               </li>
             ))}
           </ul>

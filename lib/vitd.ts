@@ -212,6 +212,34 @@ export interface ExposureResult {
   hourlyMinutes: { hour: number; uvi: number; minutes: number | null }[];
 }
 
+/**
+ * The window a day of Open-Meteo hourly readings contains, at the forecast's own
+ * resolution. A reading stamped 14:00 describes 13:00-14:00 (see
+ * FORECAST_STAMP_LAG_H), so its span ENDS at the stamp. Reading the stamp as the
+ * start of the hour put every forecast window an hour late: 14:00-15:00 beside a
+ * hero that said 12:55-13:40 (Ecija, 2026-12-25).
+ *
+ * The 00:00 stamp describes the previous day's last hour, so it is skipped.
+ */
+export function forecastWindow(
+  readings: { hour: number; uvi: number }[],
+): { start: number; end: number; bestHour: number; peakUVI: number } | null {
+  let start = -1;
+  let end = -1;
+  let bestHour = -1;
+  let peakUVI = 0;
+  for (const { hour, uvi } of readings) {
+    if (hour < 1 || uvi < MIN_UVI) continue;
+    if (start === -1) start = hour - 1;
+    end = hour;
+    if (uvi > peakUVI) {
+      peakUVI = uvi;
+      bestHour = hour - FORECAST_STAMP_LAG_H;
+    }
+  }
+  return start === -1 ? null : { start, end, bestHour, peakUVI };
+}
+
 export function computeExposure(
   hours: WeatherHour[],
   skinType: SkinType,
@@ -222,28 +250,17 @@ export function computeExposure(
   if (!hours.length) return null;
 
   const hourlyMinutes: ExposureResult["hourlyMinutes"] = [];
-  let bestUVI = 0;
-  let bestHour = 12;
-  let windowStart = -1;
-  let windowEnd = -1;
-
-  for (const wh of hours) {
-    const h = hourFromTimeString(wh.time);
-    const mins = minutesForVitD(wh.uvIndex, skinType, areaFraction, targetIU, age);
-    hourlyMinutes.push({ hour: h, uvi: wh.uvIndex, minutes: mins });
-
-    if (wh.uvIndex >= MIN_UVI) {
-      if (windowStart === -1) windowStart = h;
-      windowEnd = h + 1;
-    }
-
-    if (wh.uvIndex > bestUVI) {
-      bestUVI = wh.uvIndex;
-      bestHour = h;
-    }
+  const readings = hours.map((wh) => ({ hour: hourFromTimeString(wh.time), uvi: wh.uvIndex }));
+  for (const { hour, uvi } of readings) {
+    if (hour < 1) continue;
+    // Labelled by the hour the reading describes, not by its stamp.
+    const mins = minutesForVitD(uvi, skinType, areaFraction, targetIU, age);
+    hourlyMinutes.push({ hour: hour - 1, uvi, minutes: mins });
   }
 
-  if (bestUVI < MIN_UVI) return null;
+  const window = forecastWindow(readings);
+  if (!window) return null;
+  const { start: windowStart, end: windowEnd, bestHour, peakUVI: bestUVI } = window;
 
   const minutesNeeded = minutesForVitD(bestUVI, skinType, areaFraction, targetIU, age);
   if (minutesNeeded === null) return null;
@@ -541,8 +558,11 @@ export function getCurrentStatus(
   // hour is a real window, and sampling on the hour cannot see it.
   let csStart = -1;
   let csEnd = -1;
+  let modelReachesThreshold = false;
   for (const p of curve) {
-    const clear = calibratedClearSky(p.localHours, estimateUVFromElevation(p.elevation, ctx));
+    const modelUVI = estimateUVFromElevation(p.elevation, ctx);
+    if (modelUVI >= MIN_UVI) modelReachesThreshold = true;
+    const clear = calibratedClearSky(p.localHours, modelUVI);
     if (clear >= MIN_UVI) {
       if (csStart === -1) csStart = p.localHours;
       csEnd = p.localHours;
@@ -572,7 +592,7 @@ export function getCurrentStatus(
       minutesNeeded: null, window: null, bestHour: null, bestMinutes: null,
       minutesUntilWindow: null, windowClosesIn: null, cloudCover: null,
       clearSkyWindow, clearSkySource, cloudDegraded: false,
-      clearSkyNowUVI, clearSkyMinutesNow,
+      clearSkyNowUVI, clearSkyMinutesNow, marginalWindow: false, windowPeakUVI: null,
     };
   }
 
@@ -748,5 +768,7 @@ export function getCurrentStatus(
     minutesUntilWindow, windowClosesIn, cloudCover: currentCloud,
     clearSkyWindow, clearSkySource, cloudDegraded,
     clearSkyNowUVI, clearSkyMinutesNow,
+    marginalWindow: synthWindow !== null && curve.length > 0 && !modelReachesThreshold,
+    windowPeakUVI: synthWindow !== null ? bEffUVI : null,
   };
 }
