@@ -73,6 +73,30 @@ describe("forecast hours end at their stamp", () => {
   });
 });
 
+describe("the reading for this minute agrees with the window", () => {
+  // The hourly reading stamped 14:00 stays above 3 while the window has closed.
+  it.each([["clear", 1.42], ["stronger", 1.8], ["none", 1]])("%s day, minute by minute", (_name, scale) => {
+    const hours = hoursFor("2026-12-25", scale);
+    for (let m = 8 * 60; m < 17 * 60; m += 5) {
+      const iso = new Date(Date.UTC(2026, 11, 25, 0, m)).toISOString();
+      const s = statusAt(iso, hours);
+      const local = m / 60 + 1;
+      const inside = s.window !== null && local >= s.window.start - 1e-6 && local <= s.window.end + 1e-6;
+      expect(s.state === "good_now", iso).toBe(inside);
+      expect(s.effectiveUVI >= 3, iso).toBe(inside);
+      if (s.state === "upcoming") expect(s.minutesUntilWindow).toBeCloseTo((s.window!.start - local) * 60, 3);
+    }
+  });
+
+  it("reads each hour at its centre when there is no curve", () => {
+    const hours = hoursFor("2026-12-25", 1.42);
+    const at = (iso: string) => getCurrentStatus({ hours }, [], 3, 0.25, 1000, null, new Date(iso), ECIJA.timezone, ctx);
+    const { start, end } = forecastWindow(hours.map((h, i) => ({ hour: i, uvi: h.uvIndex })))!;
+    expect(at("2026-12-25T12:30:00Z")).toMatchObject({ state: "good_now", window: { start, end } });
+    expect(at("2026-12-25T15:00:00Z").state).toBe("window_closed");
+  });
+});
+
 describe("hasWindowTomorrow", () => {
   const forecast = parseForecast({
     hours: [...hoursFor("2026-12-25", 1.42), ...hoursFor("2026-12-26", 1.42), ...hoursFor("2026-12-27", 1)],

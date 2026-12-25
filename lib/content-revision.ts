@@ -264,7 +264,8 @@ export interface ContentRevision {
  *
  * 2026-12-25 — hashes only here and on the sun-time pages. lib/vitd.ts changed in
  * `computeExposure` / `forecastWindow` (forecast hours end at their stamp) and
- * `getCurrentStatus` (`marginalWindow`): forecast paths, which neither family
+ * `getCurrentStatus` (`marginalWindow`, and the current reading taken from the same
+ * curve as the window): forecast paths, which neither family
  * calls. The city pages' date DOES move; see their entry.
  */
 export const SUN_MONTH_REVISION: ContentRevision = {
@@ -277,7 +278,7 @@ export const SUN_MONTH_REVISION: ContentRevision = {
     "copy.ru": "4fd942700575ec5d",
     "copy.lt": "4f1c6f865e78e355",
     cities: "35aebb84c49f350e",
-    figures: "9863a4e547c13a7b",
+    figures: "fe747a76fc09cf04",
     constants: "a3b447afa17fa07c",
   },
 };
@@ -327,7 +328,7 @@ export const CITY_PAGE_REVISION: ContentRevision = {
     "copy.ru": "497af7b66446eda4",
     "copy.lt": "d13a384c43de5a55",
     cities: "c66cfdadbf8dabad",
-    figures: "be9474d5a4d67bd2",
+    figures: "3238cefbd9dc8da0",
     constants: "09032456232a5db5",
   },
 };
@@ -362,7 +363,7 @@ export const SUNTIME_PAGE_REVISION: ContentRevision = {
     "copy.de": "c72ec8cdf2df2ebb",
     "copy.ru": "e6c6fcebda3a7911",
     "copy.lt": "7f54b7c4c382e0ca",
-    figures: "fefbdb7a6f3b8e0a",
+    figures: "b1ab5d00ff19114e",
     reference: "4303d27a87c4a0dd",
     constants: "c9d5d03dc2b9c7b9",
   },

@@ -425,24 +425,6 @@ function modelHourMean(curve: SolarPoint[], stamp: number, ctx: ClearSkyContext)
 }
 
 /**
- * Cloud cover penalty factor for effective UVI.
- * Reduces UVI based on cloud cover percentage from Open-Meteo.
- */
-export function cloudFactor(cloudCover: number): number {
-  if (cloudCover <= 20) return 1.0;
-  if (cloudCover <= 50) return 0.7;
-  if (cloudCover <= 80) return 0.4;
-  return 0.15;
-}
-
-/**
- * Linearly interpolate UVI between two hourly values.
- */
-function interpolateUVI(uviCurrent: number, uviNext: number, minutesFraction: number): number {
-  return uviCurrent + (uviNext - uviCurrent) * minutesFraction;
-}
-
-/**
  * Compute real-time "now" status from weather data or solar curve.
  * Determines if the current moment is good for synthesis, and if not, when the next window is.
  */
@@ -501,7 +483,7 @@ export function getCurrentStatus(
    * This used to be built only in the `else` branch above, i.e. only when there
    * was NO weather data, which is what made `cloudDegraded` dead code: in that
    * branch the "theoretical" hours were the same hours the window was derived
-   * from (cloud is hardcoded to 0 there, so `cloudFactor` is a no-op), and in
+   * from (cloud is hardcoded to 0 there), and in
    * the weather branch there was no clear-sky reference at all. The flag could
    * therefore never be true in either, and a reader standing under a bright sky
    * was told the UV index was too low instead of that the forecast saw cloud.
@@ -596,28 +578,7 @@ export function getCurrentStatus(
     };
   }
 
-  // Interpolate current UVI between hour boundaries
-  const curr = hourlyUVI.find((h) => h.hour === currentHour);
-  const next = hourlyUVI.find((h) => h.hour === currentHour + 1);
-  const rawUVI = curr
-    ? next
-      ? interpolateUVI(curr.uvi, next.uvi, minutesFraction)
-      : curr.uvi
-    : 0;
-  const currentCloud = curr?.cloud ?? null;
-
-  // Open-Meteo UVI already accounts for cloud cover — only apply cloudFactor
-  // when using theoretical clear-sky curve (no weather data)
-  const useCloudFactor = !weather;
-  const cf = useCloudFactor && currentCloud !== null ? cloudFactor(currentCloud) : 1.0;
-  const effectiveUVI = rawUVI * cf;
-
-  // Compute effective UVI per hour (the forecast's own resolution).
-  const effectiveHourly = hourlyUVI.map((h) => ({
-    hour: h.hour,
-    effectiveUVI: useCloudFactor ? h.uvi * cloudFactor(h.cloud) : h.uvi,
-    rawUVI: h.uvi,
-  }));
+  const currentCloud = hourlyUVI.find((h) => h.hour === currentHour)?.cloud ?? null;
 
   /**
    * ATTENUATION PER HOUR: how much of the clear sky is getting through.
@@ -648,7 +609,7 @@ export function getCurrentStatus(
   const transmissionPoints: { hour: number; ratio: number }[] = [];
   if (weather) {
     for (const cs of clearSkyHourly) {
-      const observed = effectiveHourly.find((h) => h.hour === cs.hour);
+      const observed = hourlyUVI.find((h) => h.hour === cs.hour);
       if (!observed) continue;
       // Prefer the forecast's OWN clear-sky reading as the denominator: same
       // model, same grid cell, same hour, so the quotient is transmission and
@@ -659,43 +620,52 @@ export function getCurrentStatus(
       const theirClear = forecastClearSky.get(cs.hour);
       const reference = theirClear ?? modelHourMean(curve, cs.hour, ctx);
       if (reference < RATIO_FLOOR_UVI) continue;
-      transmissionPoints.push({ hour: cs.hour - FORECAST_STAMP_LAG_H, ratio: observed.effectiveUVI / reference });
-    }
-  }
-
-  // The effective curve, at the ephemeris's resolution.
-  let wsStart = -1;
-  let wsEnd = -1;
-  let bHour: number | null = null;
-  let bEffUVI = 0;
-  for (const p of curve) {
-    const clear = calibratedClearSky(p.localHours, estimateUVFromElevation(p.elevation, ctx));
-    const eff = weather ? clear * lerpByHour(transmissionPoints, p.localHours) : clear;
-    if (eff >= MIN_UVI) {
-      if (wsStart === -1) wsStart = p.localHours;
-      wsEnd = p.localHours;
-      if (eff > bEffUVI) {
-        bEffUVI = eff;
-        bHour = p.localHours;
-      }
+      transmissionPoints.push({ hour: cs.hour - FORECAST_STAMP_LAG_H, ratio: observed.uvi / reference });
     }
   }
 
   /**
-   * Fall back to the hourly reading when there is no curve to read — the MCP
-   * and the widgets can call this with weather and an empty ephemeris.
+   * The effective UV through the day, at the ephemeris's resolution. The window,
+   * the reading for this minute and the next good moment ALL come from here, so
+   * they cannot disagree. The reading used to be interpolated between hourly
+   * stamps on its own, which lagged it half an hour (FORECAST_STAMP_LAG_H) and
+   * kept saying "good now" after the window had closed.
+   *
+   * With weather and an empty ephemeris (the MCP and the widgets can call this
+   * so) each forecast hour stands at its own centre.
    */
-  if (curve.length === 0) {
-    for (const h of effectiveHourly) {
-      if (h.effectiveUVI >= MIN_UVI) {
-        if (wsStart === -1) wsStart = h.hour;
-        wsEnd = h.hour + 1;
-        if (h.effectiveUVI > bEffUVI) {
-          bEffUVI = h.effectiveUVI;
-          bHour = h.hour;
-        }
+  const effectiveCurve: { hour: number; uvi: number }[] = curve.length > 0
+    ? curve.map((p) => {
+      const clear = calibratedClearSky(p.localHours, estimateUVFromElevation(p.elevation, ctx));
+      return { hour: p.localHours, uvi: weather ? clear * lerpByHour(transmissionPoints, p.localHours) : clear };
+    })
+    : hourlyUVI.filter((h) => h.hour >= 1).map((h) => ({ hour: h.hour - FORECAST_STAMP_LAG_H, uvi: h.uvi }));
+
+  let wsStart = -1;
+  let wsEnd = -1;
+  let bHour: number | null = null;
+  let bEffUVI = 0;
+  let effectiveUVI = 0;
+  let nearestGap = Infinity;
+  for (const p of effectiveCurve) {
+    const gap = Math.abs(p.hour - nowHour);
+    if (gap <= 0.5 && gap < nearestGap) {
+      nearestGap = gap;
+      effectiveUVI = p.uvi;
+    }
+    if (p.uvi >= MIN_UVI) {
+      if (wsStart === -1) wsStart = p.hour;
+      wsEnd = p.hour;
+      if (p.uvi > bEffUVI) {
+        bEffUVI = p.uvi;
+        bHour = p.hour;
       }
     }
+  }
+  if (curve.length === 0 && wsStart !== -1) {
+    // Centres of whole hours: the window runs to their edges.
+    wsStart -= FORECAST_STAMP_LAG_H;
+    wsEnd += FORECAST_STAMP_LAG_H;
   }
 
   const synthWindow = wsStart !== -1 ? { start: wsStart, end: wsEnd } : null;
@@ -708,8 +678,6 @@ export function getCurrentStatus(
   // API data those hours ARE the cloud-attenuated ones, so comparing them with
   // themselves is what made this flag permanently false.
   const cloudDegraded = clearSkyWindow !== null && synthWindow === null;
-  // Whether some later hour is still worth waiting for, cloud included.
-  const theoreticalWindow = hourlyUVI.some((h) => h.uvi >= MIN_UVI);
   const minutesNeededNow = minutesForVitD(effectiveUVI, skinType, areaFraction, targetIU, age);
 
   // Determine state
@@ -718,52 +686,21 @@ export function getCurrentStatus(
   let minutesUntilWindow: number | null = null;
   let windowClosesIn: number | null = null;
 
+  // Skips a cloudy gap inside the window: what matters is the next good moment.
+  const nextGood = effectiveCurve.find((p) => p.hour > nowHour && p.uvi >= MIN_UVI);
   if (effectiveUVI >= MIN_UVI) {
     state = "good_now";
     intensity = effectiveUVI > 5 ? "optimal" : "moderate";
-    if (synthWindow) {
-      windowClosesIn = (synthWindow.end - currentHour) * 60 - currentMinutes;
-      if (windowClosesIn < 0) windowClosesIn = 0;
-    }
-  } else if (synthWindow && nowHour >= synthWindow.start && nowHour < synthWindow.end) {
-    // Inside window period but interpolated UVI dipped below threshold (e.g. cloud or transition)
-    // Check if the current hour itself still has good UVI (interpolation with next hour may dip
-    // but the hour's reported UVI is still valid for synthesis)
-    const currHourData = effectiveHourly.find((h) => h.hour === currentHour);
-    if (currHourData && currHourData.effectiveUVI >= MIN_UVI) {
-      state = "good_now";
-      intensity = currHourData.effectiveUVI > 5 ? "optimal" : "moderate";
-      windowClosesIn = (synthWindow.end - currentHour) * 60 - currentMinutes;
-      if (windowClosesIn < 0) windowClosesIn = 0;
-    } else {
-      // Current hour genuinely below threshold — scan forward for next good hour
-      const nextGood = effectiveHourly.find((h) => h.hour > currentHour && h.hour < synthWindow.end && h.effectiveUVI >= MIN_UVI);
-      if (nextGood) {
-        state = "upcoming";
-        minutesUntilWindow = (nextGood.hour - currentHour) * 60 - currentMinutes;
-      } else {
-        state = "window_closed";
-      }
-    }
-  } else if (synthWindow && nowHour < synthWindow.start) {
+    if (synthWindow) windowClosesIn = Math.max(0, (synthWindow.end - currentHour) * 60 - currentMinutes);
+  } else if (nextGood) {
     state = "upcoming";
-    minutesUntilWindow = (synthWindow.start - currentHour) * 60 - currentMinutes;
-  } else if (synthWindow && nowHour >= synthWindow.end) {
-    state = "window_closed";
-  } else if (!synthWindow && theoreticalWindow) {
-    const futureGood = effectiveHourly.find((h) => h.hour > currentHour && h.effectiveUVI >= MIN_UVI);
-    if (futureGood) {
-      state = "upcoming";
-      minutesUntilWindow = (futureGood.hour - currentHour) * 60 - currentMinutes;
-    } else {
-      state = "no_synthesis";
-    }
+    minutesUntilWindow = (nextGood.hour - currentHour) * 60 - currentMinutes;
   } else {
-    state = "no_synthesis";
+    state = synthWindow ? "window_closed" : "no_synthesis";
   }
 
   return {
-    state, currentUVI: rawUVI, effectiveUVI, intensity,
+    state, currentUVI: effectiveUVI, effectiveUVI, intensity,
     minutesNeeded: minutesNeededNow, window: synthWindow, bestHour: bHour, bestMinutes: bMinutes,
     minutesUntilWindow, windowClosesIn, cloudCover: currentCloud,
     clearSkyWindow, clearSkySource, cloudDegraded,
